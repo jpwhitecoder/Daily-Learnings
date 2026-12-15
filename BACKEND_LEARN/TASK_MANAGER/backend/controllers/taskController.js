@@ -213,7 +213,7 @@ const updateTaskStatus = async (req, res) => {
 
         await task.save();
 
-        res.json({ message:"task status updted", task })
+        res.json({ message:"task status updated", task })
 
     }catch(error){
         res.status(500).json({message:"server error",error: error.message})
@@ -297,12 +297,12 @@ const getDashboardData = async (req, res) => {
         ]);
         console.log(taskDistributionRaw);
         const taskDistribution = taskStatuses.reduce((acc, status) => {
-            const formattedKey = status.replace(/\s+/g, "");
+            const formattedKey = status.replace(/\s+/g, ""); // Remvoe spaces for response keys
             acc[formattedKey] = taskDistributionRaw.find((item) => item._id === status)?.count || 0;
             return acc;
         },{});
 
-        taskDistribution["All"] = totalTasks;
+        taskDistribution["All"] = totalTasks; // Add total count to task distribution
 
         // Ensure all priority levels are included
         const taskPriorities = ["Low", "Medium","High"];
@@ -314,7 +314,8 @@ const getDashboardData = async (req, res) => {
             return acc;
         },{});
 
-        const recentTasks = TaskModel.sort({createdAt : -1}).limit(10).select("title status priority dueDate createdAt");
+        // Fetch the recent 10 tasks added
+        const recentTasks = await TaskModel.sort({createdAt : -1}).limit(10).select("title status priority dueDate createdAt");
         res.status(200).json({
             statistics:{
                 totalTasks,
@@ -340,12 +341,12 @@ const getDashboardData = async (req, res) => {
 
 const getUserDashboardData = async (req, res) => {
     try{
-        const userId = req.user._id; // Only fetvh data for the logged in user
+        const userId = req.user._id; // Only fetch data for the logged in user
 
         //Fetch statistics for user-specific tasks
 
         const totalTasks = await TaskModel.countDocuments({assignedTo : userId});
-        const PendingTasks = await TaskModel.countDocuments({assignedTo : userId, status: "Pending"});
+        const pendingTasks = await TaskModel.countDocuments({assignedTo : userId, status: "Pending"});
         const completedTasks = await TaskModel.countDocuments({assignedTo : userId, status: "Completed"});
         const overdueTasks = await TaskModel.countDocuments({
             assignedTo : userId, 
@@ -363,9 +364,42 @@ const getUserDashboardData = async (req, res) => {
             }}
         ]);
 
-        const taskDistribution = taskStatuses.reduce((acc,status) => {
-            const  formattedKey = 
-        },{})
+        const taskDistribution = taskStatuses.reduce((acc, status) => {
+            const formattedKey = status.replace(/\s+/g, ""); // Remvoe spaces for response keys
+            acc[formattedKey] = taskDistributionRaw.find((item) => item._id === status)?.count || 0;
+            return acc;
+        },{});
+
+        taskDistribution["All"] = totalTasks;
+
+        // Task Distribution By priority
+        // Ensure all priority levels are included
+        const taskPriorities = ["Low", "Medium","High"];
+        const TaskPriorityLevelRaw = await TaskModel.aggregate([
+            {$match:{assignedTo: userId}},
+            {$group:{_id:"$priority",count:{$sum:1}}}
+        ]);
+        const taskPriorityLevels = taskPriorities.reduce((acc, priority) =>{
+            acc[priority] = TaskPriorityLevelRaw.find((item) => item._id === priority)?.count || 0;
+            return acc;
+        },{});
+
+          // Fetch the recent 10 tasks added
+        const recentTasks = await TaskModel.find({assignedTo:userId}).sort({createdAt : -1}).limit(10).select("title status priority dueDate createdAt");
+
+        res.status(200).json({
+            statistics:{
+                totalTasks,
+                pendingTasks,
+                completedTasks,
+                overdueTasks
+            },
+            charts:{
+                taskDistribution,
+                taskPriorityLevels
+            },
+            recentTasks
+        });
 
 
     }catch(error){
